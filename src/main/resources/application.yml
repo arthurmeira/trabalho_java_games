@@ -14,3 +14,9 @@ spring:
 server:
   error:
     include-message: never
+
+security:
+  jwt:
+    # Em produção, informe JWT_SECRET com uma chave longa e aleatória.
+    secret: ${JWT_SECRET:altere-esta-chave-local-com-pelo-menos-32-caracteres}
+    expiration-hours: ${JWT_EXPIRATION_HOURS:24}

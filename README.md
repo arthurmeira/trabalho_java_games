@@ -4,14 +4,35 @@ API REST para catálogo, biblioteca pessoal e avaliações de jogos. Projeto da 
 
 **Integrantes:** Matheus Mantovani e Arthur Meira.
 
-## Escopo da entrega atual
+## Segurança
 
-Esta etapa implementa os CRUDs e relacionamentos do DER. A autenticação JWT e as permissões de `ADMIN` serão adicionadas na próxima etapa; por isso, nesta versão os endpoints estão temporariamente públicos para que os CRUDs possam ser testados.
+A API usa Spring Security sem sessão (stateless), senha protegida com BCrypt e JWT assinado. O cadastro e o login são públicos; os demais endpoints seguem as permissões abaixo.
+
+| Recurso | Acesso |
+| --- | --- |
+| `POST /auth/registro` e `POST /auth/login` | Público |
+| Leitura de jogos, categorias e avaliações | Público |
+| Criar, editar ou remover jogos e categorias | `ADMIN` |
+| Gerenciar usuários | `ADMIN` |
+| Biblioteca e criação/edição de avaliações | Usuário autenticado |
+
+Crie uma conta normal por `POST /auth/registro`. Para o primeiro administrador de desenvolvimento, promova uma conta diretamente no PostgreSQL e faça login novamente para receber um token com a nova permissão:
+
+```sql
+UPDATE usuarios SET role = 'ADMIN' WHERE email = 'seu-email@exemplo.com';
+```
+
+Em cada chamada protegida, envie o token retornado pelo login:
+
+```http
+Authorization: Bearer <token>
+```
 
 ## Tecnologias
 
 - Java 17 e Spring Boot 3
 - Spring Web, Spring Data JPA e Bean Validation
+- Spring Security, BCrypt e JWT (java-jwt)
 - PostgreSQL
 - Flyway para criação versionada do banco
 - Lombok
@@ -42,6 +63,7 @@ Por padrão, a aplicação usa `postgres` / `postgres` em `localhost:5432`. Caso
 export DB_URL=jdbc:postgresql://localhost:5432/playnest
 export DB_USERNAME=postgres
 export DB_PASSWORD=sua_senha
+export JWT_SECRET=uma-chave-longa-aleatoria-com-pelo-menos-32-caracteres
 ```
 
 O Flyway executa automaticamente `V1__cria_tabelas_iniciais.sql`. O Hibernate está configurado com `validate`, portanto ele valida o esquema, mas não cria ou altera tabelas por conta própria.
@@ -67,11 +89,10 @@ A API inicia em `http://localhost:8080`.
 
 ## Fluxo de teste rápido
 
-1. Crie categorias (`POST /api/categorias`).
-2. Crie um jogo apontando os IDs das categorias (`POST /api/jogos`).
-3. Crie um usuário (`POST /api/usuarios`). A biblioteca é criada automaticamente.
-4. Adicione o jogo à biblioteca do usuário (`POST /api/bibliotecas/usuario/{usuarioId}/jogos`).
-5. Crie uma avaliação (`POST /api/avaliacoes`).
+1. Crie uma conta com `POST /auth/registro` e faça login em `POST /auth/login`.
+2. Promova a conta a `ADMIN` no banco, caso precise criar categorias ou jogos, e faça login outra vez.
+3. Envie o token no header `Authorization` para criar categorias e jogos.
+4. Use uma conta autenticada para adicionar o jogo à biblioteca e criar uma avaliação.
 
 ### Exemplos de requisição
 
@@ -94,15 +115,20 @@ A API inicia em `http://localhost:8080`.
 }
 ```
 
-`POST /api/usuarios`
+`POST /auth/registro`
 
 ```json
 {
   "nome": "Matheus Mantovani",
   "email": "matheus@playnest.com",
-  "senha": "senha123",
-  "role": "USUARIO"
+  "senha": "senha123"
 }
+```
+
+`POST /auth/login`
+
+```json
+{ "email": "matheus@playnest.com", "senha": "senha123" }
 ```
 
 `POST /api/bibliotecas/usuario/1/jogos`
@@ -121,6 +147,7 @@ A API inicia em `http://localhost:8080`.
 
 | Recurso | Operações |
 | --- | --- |
+| `/auth` | `POST /registro`, `POST /login` |
 | `/api/usuarios` | POST, GET, GET `/{id}`, PUT `/{id}`, DELETE `/{id}` |
 | `/api/categorias` | POST, GET, GET `/{id}`, PUT `/{id}`, DELETE `/{id}` |
 | `/api/jogos` | POST, GET, GET `/{id}`, PUT `/{id}`, DELETE `/{id}` |

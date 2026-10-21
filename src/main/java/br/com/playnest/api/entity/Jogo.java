@@ -10,7 +10,7 @@ import java.util.*;
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Jogo {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
-    @Column(nullable = false, length = 160) private String titulo;
+    @Column(nullable = false, length = 150) private String titulo;
     @Column(nullable = false, columnDefinition = "TEXT") private String descricao;
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal preco;
     private LocalDate dataLancamento;

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1020">
+  <title>PlayNest - Sua biblioteca de jogos</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+  <header class="topbar">
+    <a class="brand" href="#inicio" aria-label="Início PlayNest">
+      <span class="brand-mark" aria-hidden="true">P</span>
+      <span>Play<span>Nest</span></span>
+    </a>
+    <nav aria-label="Navegação principal">
+      <a href="#catalogo">Catálogo</a>
+      <a href="#biblioteca" data-auth-only>Minha biblioteca</a>
+      <a href="#admin" data-admin-only>Administração</a>
+    </nav>
+    <div class="account-actions" id="account-actions">
+      <button class="button ghost" id="open-login">Entrar</button>
+      <button class="button primary" id="open-register">Criar conta</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" id="inicio">
+      <div class="hero-copy">
+        <p class="eyebrow">A sua próxima jornada começa aqui</p>
+        <h1>Organize, descubra e <em>avalie</em> jogos.</h1>
+        <p class="hero-text">Uma biblioteca pessoal para guardar os títulos que você quer explorar e compartilhar suas experiências com a comunidade.</p>
+        <div class="hero-actions">
+          <a class="button primary" href="#catalogo">Explorar catálogo</a>
+          <button class="button ghost" id="hero-login">Acessar minha conta</button>
+        </div>
+        <div class="demo-note">
+          <span class="status-dot"></span>
+          <span>Demonstração: <strong>admin@playnest.local</strong> / <strong>admin123</strong></span>
+        </div>
+      </div>
+      <div class="hero-visual" aria-hidden="true">
+        <div class="orbit orbit-one"></div>
+        <div class="orbit orbit-two"></div>
+        <div class="featured-card">
+          <div class="card-art art-crystal"><span>HC</span></div>
+          <div class="featured-info"><small>EM DESTAQUE</small><strong>Horizonte de Cristal</strong><span>Exploração · Aventura</span></div>
+        </div>
+        <div class="floating-score">★ 4.9</div>
+      </div>
+    </section>
+
+    <section class="section" id="catalogo">
+      <div class="section-heading">
+        <div><p class="eyebrow">Descubra algo novo</p><h2>Catálogo de jogos</h2></div>
+        <label class="search"><span aria-hidden="true">⌕</span><input id="search-games" type="search" placeholder="Buscar por título ou categoria"></label>
+      </div>
+      <div id="game-grid" class="game-grid" aria-live="polite"></div>
+    </section>
+
+    <section class="section panel-section" id="biblioteca" data-auth-only>
+      <div class="section-heading"><div><p class="eyebrow">Seu espaço pessoal</p><h2>Minha biblioteca</h2></div><button class="button ghost small" id="refresh-library">Atualizar</button></div>
+      <div id="library-content" class="library-list"></div>
+    </section>
+
+    <section class="section panel-section admin-section" id="admin" data-admin-only>
+      <div class="section-heading"><div><p class="eyebrow">Área restrita</p><h2>Gerenciar catálogo</h2></div><span class="role-badge">ADMIN</span></div>
+      <div class="admin-grid">
+        <form class="form-card" id="category-form"><h3>Nova categoria</h3><label>Nome<input name="nome" maxlength="80" required placeholder="Ex.: Estratégia"></label><label>Descrição<textarea name="descricao" maxlength="255" placeholder="Como essa categoria classifica os jogos?"></textarea></label><button class="button primary" type="submit">Criar categoria</button></form>
+        <form class="form-card" id="game-form"><h3>Novo jogo</h3><label>Título<input name="titulo" maxlength="150" required placeholder="Nome do jogo"></label><label>Descrição<textarea name="descricao" required placeholder="Apresente o jogo em poucas linhas"></textarea></label><div class="form-row"><label>Preço<input name="preco" type="number" min="0" step="0.01" required placeholder="0,00"></label><label>Lançamento<input name="dataLancamento" type="date"></label></div><fieldset><legend>Categorias</legend><div id="category-options" class="category-options"></div></fieldset><button class="button primary" type="submit">Adicionar ao catálogo</button></form>
+      </div>
+    </section>
+  </main>
+
+  <footer><span>PlayNest</span><span>Projeto acadêmico · Desenvolvimento Backend</span></footer>
+
+  <dialog id="auth-dialog" class="dialog"><button class="dialog-close" aria-label="Fechar">×</button><div id="auth-content"></div></dialog>
+  <dialog id="review-dialog" class="dialog"><button class="dialog-close" aria-label="Fechar">×</button><div id="review-content"></div></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

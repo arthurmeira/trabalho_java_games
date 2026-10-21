@@ -76,6 +76,11 @@ mvn spring-boot:run
 
 A API inicia em `http://localhost:8080`.
 
+Ao acessar esse endereço no navegador, também é exibida a interface web do
+PlayNest. Ela consome a própria API e permite demonstrar o catálogo, cadastro,
+login, biblioteca, avaliações e, para administradores, o cadastro de categorias
+e jogos.
+
 ### Desenvolvimento local sem PostgreSQL
 
 Para testar a API rapidamente, sem instalar o PostgreSQL, existe o perfil `dev`.
@@ -87,6 +92,18 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev
 
 Os dados são descartados quando a aplicação é encerrada. O perfil padrão continua
 configurado para PostgreSQL e deve ser usado na entrega do projeto.
+
+O perfil `dev` também cria dados apenas para a demonstração, incluindo a conta
+administrativa abaixo:
+
+```text
+E-mail: admin@playnest.local
+Senha: admin123
+```
+
+Depois de iniciar a aplicação, abra `http://localhost:8080` no navegador. Para
+a apresentação, use essa conta para mostrar as funções administrativas; também
+é possível criar uma conta comum diretamente pela interface.
 
 ## Entidades e regras
 

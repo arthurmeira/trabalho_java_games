@@ -76,6 +76,18 @@ mvn spring-boot:run
 
 A API inicia em `http://localhost:8080`.
 
+### Desenvolvimento local sem PostgreSQL
+
+Para testar a API rapidamente, sem instalar o PostgreSQL, existe o perfil `dev`.
+Ele usa um banco H2 temporário em memória e aplica a mesma migration do Flyway:
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+Os dados são descartados quando a aplicação é encerrada. O perfil padrão continua
+configurado para PostgreSQL e deve ser usado na entrega do projeto.
+
 ## Entidades e regras
 
 | Entidade | Regra principal |

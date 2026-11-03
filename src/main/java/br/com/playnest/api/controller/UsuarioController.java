@@ -1,7 +1,9 @@
 package br.com.playnest.api.controller;
+
+import br.com.playnest.api.doc.UsuarioControllerDoc;
 import br.com.playnest.api.dto.*; import br.com.playnest.api.service.UsuarioService;
 import jakarta.validation.Valid; import lombok.RequiredArgsConstructor; import org.springframework.http.*; import org.springframework.web.bind.annotation.*; import java.util.*;
-@RestController @RequestMapping("/api/usuarios") @RequiredArgsConstructor public class UsuarioController {
+@RestController @RequestMapping("/api/usuarios") @RequiredArgsConstructor public class UsuarioController implements UsuarioControllerDoc {
  private final UsuarioService service;
  @PostMapping public ResponseEntity<UsuarioResponse> criar(@Valid @RequestBody UsuarioRequest r){return ResponseEntity.status(HttpStatus.CREATED).body(service.criar(r));}
  @GetMapping public List<UsuarioResponse> listar(){return service.listar();}

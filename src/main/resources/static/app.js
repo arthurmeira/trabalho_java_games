@@ -1,120 +1,342 @@
+const $ = selector => document.querySelector(selector);
 const state = { token: localStorage.getItem('playnest_token'), user: null, games: [], categories: [] };
-const $ = (selector) => document.querySelector(selector);
-const $$ = (selector) => [...document.querySelectorAll(selector)];
+const statuses = { NAO_INICIADO: 'Não iniciado', JOGANDO: 'Jogando', CONCLUIDO: 'Concluído' };
+const html = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[char]);
+const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+let toastTimer;
 
-function decodeToken(token) {
-  try { return JSON.parse(decodeURIComponent(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')).split('').map(char => `%${(`00${char.charCodeAt(0).toString(16)}`).slice(-2)}`).join(''))); }
-  catch { return null; }
-}
-
-async function request(path, options = {}) {
-  const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) };
+async function request(path, method = 'GET', body) {
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const response = await fetch(path, { ...options, headers });
-  const payload = response.status === 204 ? null : await response.json().catch(() => null);
-  if (!response.ok) {
-    const message = payload?.mensagem || Object.values(payload?.erros || {})[0] || 'Não foi possível concluir a operação.';
-    throw new Error(message);
-  }
-  return payload;
+  const response = await fetch(path, { method, headers, body: JSON.stringify(body) });
+  if (response.status === 204) return;
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.mensagem || Object.values(data?.erros || {})[0]
+    || (response.status === 403 ? 'Acesso negado. Confira sua sessão e permissões.' : 'Não foi possível concluir a operação.'));
+  return data;
 }
 
-function money(value) { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value); }
-function toast(message, error = false) { const element = $('#toast'); element.textContent = message; element.className = `toast show${error ? ' error' : ''}`; setTimeout(() => element.className = 'toast', 3500); }
-function setVisible(selector, visible) { $$(selector).forEach(el => el.style.display = visible ? (el.classList.contains('section') ? 'block' : '') : 'none'); }
+function notify(message, error = false) {
+  const feedback = $('dialog[open] .feedback');
+  if (feedback) {
+    feedback.textContent = message;
+    return;
+  }
+  const toast = $('#toast');
+  toast.textContent = message;
+  toast.className = `toast show${error ? ' error' : ''}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.className = 'toast'; }, 4000);
+}
+
+function dialog(name, title, content) {
+  const element = $(`#${name}-dialog`);
+  $(`#${name}-content`).innerHTML = `<div class="dialog-content">
+    <h2 id="${name}-title">${html(title)}</h2>${content}<p class="feedback" role="status"></p>
+  </div>`;
+  if (!element.open) element.showModal();
+  return element;
+}
+
+function action(container, key, callback, event = 'click') {
+  container.querySelectorAll(`[data-${key}]`).forEach(control => {
+    control.addEventListener(event, () => callback(Number(control.dataset[key]), control));
+  });
+}
+
+function save(form, handler) {
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try { await handler(new FormData(form)); }
+    catch (error) { notify(error.message, true); }
+    finally { button.disabled = false; }
+  });
+}
+
+async function remove(path, prompt, refresh) {
+  if (!confirm(prompt)) return;
+  try {
+    await request(path, 'DELETE');
+    await refresh();
+    notify('Registro removido.');
+  } catch (error) { notify(error.message, true); }
+}
+
+function showPage() {
+  const pages = {
+    catalogo: { title: 'Catálogo de jogos', allowed: true },
+    biblioteca: { title: 'Minha biblioteca', allowed: Boolean(state.user) },
+    admin: { title: 'Administração', allowed: state.user?.role === 'ADMIN' }
+  };
+  const requested = location.hash.slice(1);
+  const current = Object.hasOwn(pages, requested) && pages[requested].allowed ? requested : 'catalogo';
+  if (requested && requested !== current) history.replaceState(null, '', '#catalogo');
+  $('#page-title').textContent = pages[current].title;
+  Object.keys(pages).forEach(page => {
+    $(`#${page}`).hidden = page !== current;
+    const link = $(`nav a[href="#${page}"]`);
+    if (page === current) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+}
 
 function syncSession() {
-  state.user = state.token ? decodeToken(state.token) : null;
-  const actions = $('#account-actions');
-  const authenticated = Boolean(state.user);
-  setVisible('[data-auth-only]', authenticated);
-  setVisible('[data-admin-only]', state.user?.role === 'ADMIN');
-  actions.innerHTML = authenticated
-    ? `<div class="user-chip"><span class="avatar">${state.user.sub?.[0]?.toUpperCase() || 'U'}</span><span>${state.user.sub}</span></div><button class="button ghost small" id="logout">Sair</button>`
-    : '<button class="button ghost" id="open-login">Entrar</button><button class="button primary" id="open-register">Criar conta</button>';
-  $('#logout')?.addEventListener('click', () => { localStorage.removeItem('playnest_token'); state.token = null; syncSession(); $('#library-content').innerHTML = ''; toast('Sessão encerrada.'); });
-  $('#open-login')?.addEventListener('click', () => openAuth('login'));
-  $('#open-register')?.addEventListener('click', () => openAuth('register'));
+  try {
+    const encoded = state.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+    const user = JSON.parse(new TextDecoder().decode(bytes));
+    state.user = user.exp * 1000 > Date.now() ? user : null;
+  } catch { state.user = null; }
+  if (!state.user) {
+    state.token = null;
+    localStorage.removeItem('playnest_token');
+  }
+  const admin = state.user?.role === 'ADMIN';
+  $('nav [data-auth-only]').hidden = !state.user;
+  $('nav [data-admin-only]').hidden = !admin;
+  showPage();
+  const account = $('#account-actions');
+  if (state.user) {
+    account.innerHTML = `<span class="user-chip">${html(state.user.sub)}</span><button class="button ghost" id="logout">Sair</button>`;
+    $('#logout').onclick = () => {
+      state.token = null;
+      syncSession();
+      renderGames();
+      $('#library-content').replaceChildren();
+      $('#admin-records').replaceChildren();
+      notify('Sessão encerrada.');
+    };
+  } else {
+    account.innerHTML = '<button class="button ghost" id="open-login">Entrar</button><button class="button primary" id="open-register">Criar conta</button>';
+    $('#open-login').onclick = () => openAuth();
+    $('#open-register').onclick = () => openAuth(true);
+  }
+}
+
+function openAuth(register = false, email = '') {
+  const modal = dialog('auth', register ? 'Crie sua conta' : 'Entrar', `<form class="dialog-form">
+    ${register ? '<label>Nome<input name="nome" required maxlength="120" autocomplete="name"></label>' : ''}
+    <label>E-mail<input name="email" type="email" maxlength="150" value="${html(email)}" required autocomplete="username"></label>
+    <label>Senha<input name="senha" type="password" required ${register ? 'minlength="6" maxlength="255" autocomplete="new-password"' : 'autocomplete="current-password"'}></label>
+    <button type="submit" class="button primary">${register ? 'Criar conta' : 'Entrar'}</button>
+    <button type="button" class="button ghost" id="switch-auth">${register ? 'Já tenho conta' : 'Criar uma conta'}</button>
+  </form>`);
+  $('#switch-auth').onclick = () => openAuth(!register, modal.querySelector('[name="email"]').value);
+  save(modal.querySelector('form'), async data => {
+    const result = await request(register ? '/auth/registro' : '/auth/login', 'POST', Object.fromEntries(data));
+    if (register) {
+      openAuth(false, data.get('email'));
+      notify('Conta criada. Entre para continuar.');
+      return;
+    }
+    state.token = result.token;
+    localStorage.setItem('playnest_token', result.token);
+    modal.close();
+    syncSession();
+    renderGames();
+    await Promise.all([loadLibrary(), loadAdmin()]);
+    notify('Login realizado.');
+  });
+}
+
+function table(label, columns, rows, empty) {
+  return `<table aria-label="${html(label)}">
+    <thead><tr>${columns.map(column => `<th scope="col">${html(column)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.join('') || `<tr><td class="empty-state" colspan="${columns.length}">${html(empty)}</td></tr>`}</tbody>
+  </table>`;
 }
 
 function renderGames() {
-  const query = $('#search-games').value.trim().toLowerCase();
-  const games = state.games.filter(game => [game.titulo, ...(game.categorias || [])].join(' ').toLowerCase().includes(query));
-  $('#game-grid').innerHTML = games.length ? games.map((game, index) => `
-    <article class="game-card"><div class="game-art palette-${index % 3}">${game.titulo}</div><h3>${game.titulo}</h3>
-      <p>${game.descricao}</p><div class="tag-list">${(game.categorias || []).map(category => `<span class="tag">${category}</span>`).join('') || '<span class="tag">Sem categoria</span>'}</div>
-      <div class="game-bottom"><span class="price">${money(game.preco)}</span><div>${state.user ? `<button class="button ghost small" data-library="${game.id}">+ Biblioteca</button> <button class="button primary small" data-review="${game.id}">Avaliar</button>` : '<button class="button ghost small" data-login>Entrar para jogar</button>'}</div></div></article>`).join('')
-    : '<div class="empty-state">Nenhum jogo encontrado para esta busca.</div>';
-  $$('[data-library]').forEach(button => button.addEventListener('click', () => addToLibrary(Number(button.dataset.library))));
-  $$('[data-review]').forEach(button => button.addEventListener('click', () => openReview(Number(button.dataset.review))));
-  $$('[data-login]').forEach(button => button.addEventListener('click', () => openAuth('login')));
+  const query = $('#search-games').value.trim().toLocaleLowerCase('pt-BR');
+  const games = state.games.filter(game => [game.titulo, ...game.categorias].join(' ').toLocaleLowerCase('pt-BR').includes(query));
+  const grid = $('#game-grid');
+  grid.innerHTML = table('Catálogo de jogos', ['Jogo', 'Categorias', 'Preço', 'Ações'], games.map(game => `<tr>
+    <td class="game-title"><strong>${html(game.titulo)}</strong>${game.ativo ? '' : ' <span class="tag">Inativo</span>'}<p>${html(game.descricao)}</p></td>
+    <td><div class="tag-list">${game.categorias.map(name => `<span class="tag">${html(name)}</span>`).join('') || '—'}</div></td>
+    <td class="nowrap">${money.format(game.preco)}</td>
+    <td><div class="row-actions"><button class="button ghost small" data-review="${game.id}">Avaliações</button>
+      ${state.user ? `<button class="button primary small" data-add="${game.id}">+ Biblioteca</button>` : ''}
+    </div></td>
+  </tr>`), 'Nenhum jogo encontrado.');
+  action(grid, 'review', openReview);
+  action(grid, 'add', async (id, button) => {
+    button.disabled = true;
+    try {
+      await request(`/api/bibliotecas/usuario/${state.user.usuarioId}/jogos`, 'POST', { jogoId: id });
+      await loadLibrary();
+      notify('Jogo adicionado à biblioteca.');
+    } catch (error) { notify(error.message, true); }
+    finally { button.disabled = false; }
+  });
 }
 
 async function loadCatalog() {
   [state.games, state.categories] = await Promise.all([request('/api/jogos'), request('/api/categorias')]);
-  renderGames(); renderCategoryOptions();
-}
-
-function renderCategoryOptions() {
-  $('#category-options').innerHTML = state.categories.map(category => `<label class="check-option"><input type="checkbox" value="${category.id}">${category.nome}</label>`).join('') || '<span class="tag">Crie uma categoria primeiro</span>';
-}
-
-async function addToLibrary(gameId) {
-  try { await request(`/api/bibliotecas/usuario/${state.user.usuarioId}/jogos`, { method: 'POST', body: JSON.stringify({ jogoId: gameId, status: 'NAO_INICIADO' }) }); toast('Jogo adicionado à sua biblioteca.'); loadLibrary(); }
-  catch (error) { toast(error.message, true); }
+  renderGames();
 }
 
 async function loadLibrary() {
   if (!state.user) return;
-  const container = $('#library-content'); container.innerHTML = '<div class="empty-state">Carregando biblioteca...</div>';
+  const container = $('#library-content');
+  const token = state.token;
+  container.textContent = 'Carregando biblioteca…';
   try {
     const library = await request(`/api/bibliotecas/usuario/${state.user.usuarioId}`);
-    container.innerHTML = library.jogos.length ? library.jogos.map(game => `<div class="library-item"><div class="library-icon">${game.tituloJogo.slice(0, 1)}</div><div><strong>${game.tituloJogo}</strong><span>${game.status.replace('_', ' ')}</span></div><div class="library-actions"><button class="button ghost small" data-library-review="${game.jogoId}">Avaliar</button></div></div>`).join('') : '<div class="empty-state">Sua biblioteca está vazia. Explore o catálogo para adicionar seu primeiro jogo.</div>';
-    $$('[data-library-review]').forEach(button => button.addEventListener('click', () => openReview(Number(button.dataset.libraryReview))));
-  } catch (error) { container.innerHTML = `<div class="empty-state">${error.message}</div>`; }
+    if (token !== state.token) return;
+    container.innerHTML = table('Minha biblioteca', ['Jogo', 'Status', 'Ações'], library.jogos.map(game => `<tr>
+      <td><strong>${html(game.tituloJogo)}</strong></td>
+      <td>
+        <select data-status="${game.id}" aria-label="Status de ${html(game.tituloJogo)}">
+          ${Object.entries(statuses).map(([value, label]) => `<option value="${value}" ${value === game.status ? 'selected' : ''}>${label}</option>`).join('')}
+        </select>
+      </td>
+      <td><div class="row-actions">
+        <button class="button ghost small" data-review="${game.jogoId}">Avaliações</button>
+        <button class="button danger small" data-remove="${game.id}">Remover</button>
+      </div></td>
+    </tr>`), 'Sua biblioteca está vazia. Adicione jogos pelo catálogo.');
+    action(container, 'review', openReview);
+    action(container, 'remove', id => remove(`/api/bibliotecas/jogos/${id}`, 'Remover o jogo da sua biblioteca?', loadLibrary));
+    action(container, 'status', async (id, select) => {
+      select.disabled = true;
+      try {
+        await request(`/api/bibliotecas/jogos/${id}/status?status=${encodeURIComponent(select.value)}`, 'PATCH');
+        notify('Status atualizado.');
+      } catch (error) {
+        notify(error.message, true);
+        await loadLibrary();
+      } finally { select.disabled = false; }
+    }, 'change');
+  } catch (error) {
+    if (token === state.token) container.textContent = error.message;
+  }
 }
 
-function openAuth(mode = 'login') {
-  const content = $('#auth-content');
-  content.innerHTML = `<div class="dialog-content"><div class="auth-tabs"><button class="tab ${mode === 'login' ? 'active' : ''}" data-mode="login">Entrar</button><button class="tab ${mode === 'register' ? 'active' : ''}" data-mode="register">Criar conta</button></div>${authForm(mode)}</div>`;
-  $$('[data-mode]').forEach(button => button.addEventListener('click', () => openAuth(button.dataset.mode)));
-  $('#auth-form').addEventListener('submit', submitAuth);
-  $('#auth-dialog').showModal();
-}
-
-function authForm(mode) {
-  const register = mode === 'register';
-  return `<h2>${register ? 'Crie sua conta' : 'Que bom ter você aqui'}</h2><p>${register ? 'Comece a construir sua biblioteca pessoal.' : 'Entre para acessar sua biblioteca e avaliações.'}</p><form class="dialog-form" id="auth-form" data-mode="${mode}">${register ? '<label>Nome<input name="nome" required maxlength="120" placeholder="Seu nome"></label>' : ''}<label>E-mail<input name="email" type="email" required placeholder="voce@email.com"></label><label>Senha<input name="senha" type="password" required minlength="6" placeholder="Mínimo de 6 caracteres"></label><button class="button primary" type="submit">${register ? 'Criar conta' : 'Entrar'}</button></form>`;
-}
-
-async function submitAuth(event) {
-  event.preventDefault(); const form = new FormData(event.currentTarget); const mode = event.currentTarget.dataset.mode;
-  const payload = Object.fromEntries(form.entries());
+async function openReview(gameId) {
+  const game = state.games.find(item => item.id === gameId);
+  if (!game) return;
+  const modal = dialog('review', game.titulo, '<p>Avaliações da comunidade</p><div id="review-list">Carregando…</div><div id="review-editor"></div>');
+  const list = $('#review-list');
   try {
-    if (mode === 'register') { await request('/auth/registro', { method: 'POST', body: JSON.stringify(payload) }); toast('Conta criada. Agora entre para continuar.'); openAuth('login'); return; }
-    const result = await request('/auth/login', { method: 'POST', body: JSON.stringify(payload) });
-    state.token = result.token; localStorage.setItem('playnest_token', result.token); $('#auth-dialog').close(); syncSession(); renderGames(); loadLibrary(); toast('Login realizado com sucesso.');
-  } catch (error) { toast(error.message, true); }
+    const reviews = await request(`/api/avaliacoes/jogo/${gameId}`);
+    if (!list.isConnected || !modal.open) return;
+    list.innerHTML = reviews.map(review => `<article class="record">
+      <strong>${html(review.nomeUsuario)} · ${review.nota}/5</strong><p>${html(review.comentario)}</p>
+    </article>`).join('') || '<p>Nenhuma avaliação publicada.</p>';
+    if (!state.user) {
+      $('#review-editor').innerHTML = '<button class="button primary">Entrar para avaliar</button>';
+      $('#review-editor button').onclick = () => { modal.close(); openAuth(); };
+      return;
+    }
+    const own = reviews.find(review => review.usuarioId === state.user.usuarioId);
+    const path = own ? `/api/avaliacoes/${own.id}` : '/api/avaliacoes';
+    $('#review-editor').innerHTML = `<form class="dialog-form">
+      <label>Nota<select name="nota">${[5, 4, 3, 2, 1].map(n => `<option ${own?.nota === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>Comentário<textarea name="comentario" maxlength="1000">${html(own?.comentario)}</textarea></label>
+      <div class="row-actions"><button class="button primary" type="submit">${own ? 'Salvar avaliação' : 'Publicar avaliação'}</button>
+      ${own ? '<button class="button ghost" type="button" id="remove-review">Excluir avaliação</button>' : ''}</div>
+    </form>`;
+    save(modal.querySelector('form'), async data => {
+      await request(path, own ? 'PUT' : 'POST', {
+        usuarioId: state.user.usuarioId, jogoId: gameId, nota: Number(data.get('nota')), comentario: data.get('comentario') || null
+      });
+      await openReview(gameId);
+      notify('Avaliação salva.');
+    });
+    const removeButton = $('#remove-review');
+    if (removeButton) removeButton.onclick = () => remove(path, 'Excluir sua avaliação?', () => openReview(gameId));
+  } catch (error) { list.textContent = error.message; }
 }
 
-function openReview(gameId) {
-  const game = state.games.find(item => item.id === gameId); if (!game) return;
-  $('#review-content').innerHTML = `<div class="dialog-content"><h2>Registrar avaliação</h2><p>Conte o que você achou de <span class="review-title">${game.titulo}</span>.</p><form class="dialog-form" id="review-form"><label>Nota<select name="nota" required><option value="5">5 - Excelente</option><option value="4">4 - Muito bom</option><option value="3">3 - Bom</option><option value="2">2 - Regular</option><option value="1">1 - Não gostei</option></select></label><label>Comentário <small>(opcional)</small><textarea name="comentario" maxlength="1000" placeholder="Sua experiência com o jogo..."></textarea></label><button class="button primary" type="submit">Publicar avaliação</button></form></div>`;
-  $('#review-form').addEventListener('submit', async event => { event.preventDefault(); const form = new FormData(event.currentTarget); try { await request('/api/avaliacoes', { method:'POST', body:JSON.stringify({ usuarioId:state.user.usuarioId, jogoId:gameId, nota:Number(form.get('nota')), comentario:form.get('comentario') || null }) }); $('#review-dialog').close(); toast('Avaliação publicada.'); } catch (error) { toast(error.message, true); } });
-  $('#review-dialog').showModal();
+function categoryOptions(selected = []) {
+  return state.categories.map(category => `<label class="check-option">
+    <input type="checkbox" name="categoriaIds" value="${category.id}" ${selected.includes(category.nome) ? 'checked' : ''}>${html(category.nome)}
+  </label>`).join('') || '<span class="tag">Sem categorias cadastradas</span>';
 }
 
-async function submitCategory(event) { event.preventDefault(); const form = new FormData(event.currentTarget); try { await request('/api/categorias', { method:'POST', body:JSON.stringify(Object.fromEntries(form.entries())) }); event.currentTarget.reset(); await loadCatalog(); toast('Categoria criada.'); } catch (error) { toast(error.message, true); } }
-async function submitGame(event) { event.preventDefault(); const form = new FormData(event.currentTarget); const payload = Object.fromEntries(form.entries()); payload.preco = Number(payload.preco); payload.ativo = true; payload.categoriaIds = $$('#category-options input:checked').map(input => Number(input.value)); if (!payload.dataLancamento) payload.dataLancamento = null; try { await request('/api/jogos', { method:'POST', body:JSON.stringify(payload) }); event.currentTarget.reset(); await loadCatalog(); toast('Jogo adicionado ao catálogo.'); } catch (error) { toast(error.message, true); } }
+const adminTypes = {
+  jogos: { label: 'Jogo', title: 'Jogos', name: 'titulo' },
+  categorias: { label: 'Categoria', title: 'Categorias', name: 'nome' },
+  usuarios: { label: 'Usuário', title: 'Usuários', name: 'nome' }
+};
 
-function bindEvents() {
-  $('#hero-login').addEventListener('click', () => state.user ? document.querySelector('#biblioteca').scrollIntoView() : openAuth('login'));
-  $('#search-games').addEventListener('input', renderGames);
-  $('#refresh-library').addEventListener('click', loadLibrary);
-  $('#category-form').addEventListener('submit', submitCategory);
-  $('#game-form').addEventListener('submit', submitGame);
-  $$('.dialog-close').forEach(button => button.addEventListener('click', event => event.currentTarget.closest('dialog').close()));
+async function loadAdmin() {
+  if (state.user?.role !== 'ADMIN') return;
+  const token = state.token;
+  const container = $('#admin-records');
+  let users = [];
+  let usersError = '';
+  try { users = await request('/api/usuarios'); }
+  catch (error) { usersError = error.message; }
+  if (token !== state.token) return;
+  const records = { jogos: state.games, categorias: state.categories, usuarios: users };
+  container.innerHTML = Object.entries(adminTypes).map(([key, type]) => `<section class="form-card" id="manage-${key}">
+    <div class="section-heading"><h3>${type.title}</h3><button class="button success small" data-edit="0">Adicionar</button></div>
+    <div class="table-scroll">${table(type.title, ['ID', key === 'jogos' ? 'Título' : 'Nome', 'Ações'], records[key].map(record => `<tr class="record">
+      <td class="record-id">${record.id}</td>
+      <td><strong>${html(record[type.name])}</strong>${record.email ? `<p>${html(record.email)} · ${html(record.role)}</p>` : ''}</td>
+      <td><div class="row-actions">
+        <button class="button ghost small" data-edit="${record.id}">Editar</button>
+        <button class="button danger small" data-delete="${record.id}">Excluir</button>
+      </div></td>
+    </tr>`), key === 'usuarios' && usersError ? usersError : 'Nenhum registro cadastrado.')}</div>
+  </section>`).join('');
+  Object.keys(adminTypes).forEach(key => {
+    const section = $(`#manage-${key}`);
+    action(section, 'edit', id => editRecord(key, records[key].find(item => item.id === id)));
+    action(section, 'delete', id => remove(`/api/${key}/${id}`, 'Excluir este registro?', refreshRecords));
+  });
 }
 
-async function init() { syncSession(); bindEvents(); try { await loadCatalog(); if (state.user) await loadLibrary(); } catch (error) { toast('Não foi possível conectar à API. Inicie a aplicação para continuar.', true); } }
-init();
+async function refreshRecords() {
+  await loadCatalog();
+  await Promise.all([loadAdmin(), loadLibrary()]);
+}
+
+function editRecord(key, record) {
+  const item = record || {};
+  const fields = {
+    jogos: () => `<label>Título<input name="titulo" required maxlength="150" value="${html(item.titulo)}"></label>
+      <label>Descrição<textarea name="descricao" required>${html(item.descricao)}</textarea></label>
+      <div class="form-row"><label>Preço<input name="preco" type="number" min="0" step="0.01" required value="${html(item.preco)}"></label>
+      <label>Lançamento<input name="dataLancamento" type="date" value="${html(item.dataLancamento)}"></label></div>
+      <label class="check-option"><input type="checkbox" name="ativo" ${item.ativo === false ? '' : 'checked'}>Ativo</label>
+      <fieldset><legend>Categorias</legend><div class="category-options">${categoryOptions(item.categorias)}</div></fieldset>`,
+    categorias: () => `<label>Nome<input name="nome" required maxlength="80" value="${html(item.nome)}"></label>
+      <label>Descrição<textarea name="descricao" maxlength="255">${html(item.descricao)}</textarea></label>`,
+    usuarios: () => `<label>Nome<input name="nome" required maxlength="120" value="${html(item.nome)}"></label>
+      <label>E-mail<input name="email" type="email" required maxlength="150" value="${html(item.email)}"></label>
+      <label>${record ? 'Nova senha' : 'Senha'}<input name="senha" type="password" autocomplete="new-password" required minlength="6" maxlength="255"></label>
+      <label>Perfil<select name="role"><option value="USUARIO">Usuário</option><option value="ADMIN" ${item.role === 'ADMIN' ? 'selected' : ''}>Administrador</option></select></label>`
+  };
+  const modal = dialog('admin', `${record ? 'Editar' : 'Adicionar'} · ${adminTypes[key].label}`,
+    `<form class="dialog-form">${fields[key]()}<button type="submit" class="button primary">Salvar</button></form>`);
+  save(modal.querySelector('form'), async data => {
+    const body = Object.fromEntries(data);
+    if (key === 'jogos') {
+      body.preco = Number(body.preco);
+      body.dataLancamento ||= null;
+      body.ativo = data.has('ativo');
+      body.categoriaIds = data.getAll('categoriaIds').map(Number);
+    }
+    await request(`/api/${key}${record ? `/${record.id}` : ''}`, record ? 'PUT' : 'POST', body);
+    modal.close();
+    await refreshRecords();
+    notify('Registro salvo.');
+  });
+}
+
+$('#search-games').addEventListener('input', renderGames);
+$('#refresh-library').onclick = loadLibrary;
+document.querySelectorAll('.dialog-close').forEach(button => { button.onclick = () => button.closest('dialog').close(); });
+window.addEventListener('hashchange', () => {
+  showPage();
+  window.scrollTo(0, 0);
+});
+syncSession();
+refreshRecords().catch(error => { $('#game-grid').textContent = error.message; });

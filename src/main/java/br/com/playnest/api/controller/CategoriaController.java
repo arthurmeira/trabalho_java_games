@@ -1,7 +1,9 @@
 package br.com.playnest.api.controller;
+
+import br.com.playnest.api.doc.CategoriaControllerDoc;
 import br.com.playnest.api.dto.*; import br.com.playnest.api.service.CategoriaService;
 import jakarta.validation.Valid; import lombok.RequiredArgsConstructor; import org.springframework.http.*; import org.springframework.web.bind.annotation.*; import java.util.*;
-@RestController @RequestMapping("/api/categorias") @RequiredArgsConstructor public class CategoriaController {
+@RestController @RequestMapping("/api/categorias") @RequiredArgsConstructor public class CategoriaController implements CategoriaControllerDoc {
  private final CategoriaService service;
  @PostMapping public ResponseEntity<CategoriaResponse> criar(@Valid @RequestBody CategoriaRequest r){return ResponseEntity.status(HttpStatus.CREATED).body(service.criar(r));}
  @GetMapping public List<CategoriaResponse> listar(){return service.listar();}

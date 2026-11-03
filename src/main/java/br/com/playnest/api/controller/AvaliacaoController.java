@@ -1,7 +1,9 @@
 package br.com.playnest.api.controller;
+
+import br.com.playnest.api.doc.AvaliacaoControllerDoc;
 import br.com.playnest.api.dto.*; import br.com.playnest.api.service.AvaliacaoService;
 import jakarta.validation.Valid; import lombok.RequiredArgsConstructor; import org.springframework.http.*; import org.springframework.web.bind.annotation.*; import java.util.*;
-@RestController @RequestMapping("/api/avaliacoes") @RequiredArgsConstructor public class AvaliacaoController {
+@RestController @RequestMapping("/api/avaliacoes") @RequiredArgsConstructor public class AvaliacaoController implements AvaliacaoControllerDoc {
  private final AvaliacaoService service;
  @PostMapping public ResponseEntity<AvaliacaoResponse> criar(@Valid @RequestBody AvaliacaoRequest r){return ResponseEntity.status(HttpStatus.CREATED).body(service.criar(r));}
  @GetMapping public List<AvaliacaoResponse> listar(){return service.listar();}

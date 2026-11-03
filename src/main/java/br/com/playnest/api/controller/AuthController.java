@@ -1,5 +1,7 @@
 package br.com.playnest.api.controller;
 
+import br.com.playnest.api.doc.AuthControllerDoc;
+
 import br.com.playnest.api.config.TokenConfig;
 import br.com.playnest.api.dto.LoginRequest;
 import br.com.playnest.api.dto.LoginResponse;
@@ -21,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/auth")
 @RequiredArgsConstructor
-public class AuthController {
+public class AuthController implements AuthControllerDoc {
     private final AuthService authService;
     private final AuthenticationManager authenticationManager;
     private final TokenConfig tokenConfig;

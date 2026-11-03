@@ -78,8 +78,23 @@ A API inicia em `http://localhost:8080`.
 
 Ao acessar esse endereço no navegador, também é exibida a interface web do
 PlayNest. Ela consome a própria API e permite demonstrar o catálogo, cadastro,
-login, biblioteca, avaliações e, para administradores, o cadastro de categorias
-e jogos.
+login, gerenciamento dos jogos da biblioteca e publicação, edição e exclusão
+de avaliações próprias. A área administrativa gerencia jogos, categorias e
+usuários.
+
+### Swagger e OpenAPI
+
+- [Swagger UI](http://localhost:8080/swagger-ui.html)
+- [Especificação JSON](http://localhost:8080/v3/api-docs)
+- [Especificação YAML](http://localhost:8080/v3/api-docs.yaml)
+
+Para testar operações protegidas, execute `POST /auth/login` no Swagger,
+copie o valor de `token` e cole em **Authorize**, no campo `bearerAuth`.
+Use uma conta com o perfil `ADMIN` para as operações administrativas.
+
+As anotações seguem o modelo da pasta `security`. Cada controller implementa
+uma interface em `br.com.playnest.api.doc`, e `OpenAPIConfig` define os dados
+da API e o esquema JWT.
 
 ### Desenvolvimento local sem PostgreSQL
 

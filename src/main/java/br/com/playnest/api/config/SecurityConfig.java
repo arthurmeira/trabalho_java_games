@@ -31,6 +31,9 @@ public class SecurityConfig {
                         .requestMatchers("/", "/index.html", "/styles.css", "/app.js", "/favicon.ico").permitAll()
                         .requestMatchers("/auth/**", "/error").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
+                        // IA: precisa vir antes do GET público de categorias, pois consome créditos da OpenAI.
+                        .requestMatchers("/api/ia/descricao", "/api/ia/categorias", "/api/categorias/sugerir").hasRole("ADMIN")
+                        .requestMatchers("/api/ia/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/jogos/**", "/api/categorias/**", "/api/avaliacoes/**").permitAll()
                         .requestMatchers("/api/usuarios/**").hasRole("ADMIN")
                         .requestMatchers("/api/jogos/**", "/api/categorias/**").hasRole("ADMIN")

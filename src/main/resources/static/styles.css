@@ -126,6 +126,34 @@ fieldset { min-width: 0; border: 1px solid var(--border); border-radius: 4px; }
 .toast { position: fixed; bottom: 15px; right: 15px; max-width: calc(100% - 30px); opacity: 0; pointer-events: none; }
 .toast.show { opacity: 1; }
 .toast.error { background: #f2dede; border-color: #ebccd1; color: #843534; }
+.feedback.error:not(:empty) { background: #f2dede; border-color: #ebccd1; color: #843534; }
+
+/* Recursos de IA */
+.ai-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ai-tools > input { flex: 1 1 160px; }
+fieldset .ai-tools { margin-top: 10px; }
+.ai-suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ai-suggestions:empty { display: none; }
+button.tag.suggestion { cursor: pointer; padding: 3px 8px; }
+button.tag.suggestion:hover { background: #e6e6e6; border-color: #adadad; }
+.ai-result:not(:empty) { margin-top: 12px; padding: 10px 12px; background: #f9f9f9; border: 1px solid var(--border); border-radius: 4px; }
+.ai-result p { color: #333; white-space: pre-wrap; }
+.ai-result p + p { margin-top: 8px; }
+.button.loading::before {
+  content: "";
+  display: inline-block;
+  width: .8em;
+  height: .8em;
+  margin-right: 6px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .button.loading::before { animation-duration: 2s; } }
+
 footer { padding-block: 12px; border-top: 1px solid #eee; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 
 @media (max-width: 600px) {

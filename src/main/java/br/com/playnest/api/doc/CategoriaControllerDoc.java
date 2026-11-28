@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -36,6 +37,20 @@ public interface CategoriaControllerDoc {
                 content = @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = CategoriaResponse.class))))
     })
     List<CategoriaResponse> listar();
+
+    @Operation(summary = "Sugerir categorias com IA",
+            description = "Retorna três sugestões de categorias relacionadas ao termo, em um array JSON. "
+                    + "As sugestões não são gravadas no banco. Requer o perfil ADMIN.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Sugestões geradas",
+                content = @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = String.class)),
+                        examples = @ExampleObject(value = "[\"Sobrevivência\", \"Sandbox\", \"Aventura\"]"))),
+        @ApiResponse(responseCode = "400", description = "Parâmetros inválidos", content = @Content(mediaType = "application/json")),
+        @ApiResponse(responseCode = "403", description = "Token ausente, inválido ou sem perfil ADMIN", content = @Content),
+        @ApiResponse(responseCode = "503", description = "IA indisponível ou resposta em formato inválido",
+                content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErroApi.class)))
+    })
+    List<String> sugerir(@Parameter(description = "Termo ou título de jogo (até 100 caracteres)", example = "Minecraft") String termo);
 
     @SecurityRequirements
     @Operation(summary = "Consultar categoria", description = "Busca por ID.")

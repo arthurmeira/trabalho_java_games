@@ -18,16 +18,21 @@ import java.util.List;
 @Tag(name = "Jogos", description = "Operações de jogos.")
 public interface JogoControllerDoc {
 
-    @Operation(summary = "Criar jogo", description = "Aceita os IDs de categorias existentes. O jogo fica ativo por padrão. Requer o perfil ADMIN.")
+    @Operation(summary = "Criar jogo", description = "Aceita os IDs de categorias existentes. O jogo fica ativo por padrão. "
+            + "Com autoDescricao=true, a descrição pode ser omitida e é gerada pela IA antes de salvar; "
+            + "sem esse parâmetro, a descrição é obrigatória. Requer o perfil ADMIN.")
     @ApiResponses({
         @ApiResponse(responseCode = "201", description = "Registro criado",
                 content = @Content(mediaType = "application/json", schema = @Schema(implementation = JogoResponse.class))),
         @ApiResponse(responseCode = "400", description = "Parâmetros ou dados inválidos", content = @Content(mediaType = "application/json")),
         @ApiResponse(responseCode = "403", description = "Token ausente, inválido ou sem perfil ADMIN", content = @Content),
         @ApiResponse(responseCode = "404", description = "Recurso não encontrado",
+                content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErroApi.class))),
+        @ApiResponse(responseCode = "503", description = "Falha da IA na geração automática; o jogo não é salvo",
                 content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErroApi.class)))
     })
-    ResponseEntity<JogoResponse> criar(JogoRequest request);
+    ResponseEntity<JogoResponse> criar(JogoRequest request,
+            @Parameter(description = "Gera a descrição automaticamente com IA") boolean autoDescricao);
 
     @SecurityRequirements
     @Operation(summary = "Listar jogos", description = "Retorna a lista de jogos cadastrados no sistema.")

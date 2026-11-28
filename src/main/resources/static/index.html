@@ -30,7 +30,10 @@
     <section class="section" id="catalogo">
       <div class="section-heading">
         <h2>Catálogo de jogos</h2>
-        <label class="search"><span>Buscar</span><input id="search-games" type="search" placeholder="Título ou categoria"></label>
+        <div class="row-actions">
+          <button class="button ghost small" id="open-compare" hidden>Comparar jogos com IA</button>
+          <label class="search"><span>Buscar</span><input id="search-games" type="search" placeholder="Título ou categoria"></label>
+        </div>
       </div>
       <div id="game-grid" class="table-scroll" aria-live="polite">Carregando jogos…</div>
     </section>
@@ -51,6 +54,7 @@
   <dialog id="auth-dialog" class="dialog" aria-labelledby="auth-title"><button class="dialog-close" aria-label="Fechar">×</button><div id="auth-content"></div></dialog>
   <dialog id="review-dialog" class="dialog" aria-labelledby="review-title"><button class="dialog-close" aria-label="Fechar">×</button><div id="review-content"></div></dialog>
   <dialog id="admin-dialog" class="dialog" aria-labelledby="admin-title"><button class="dialog-close" aria-label="Fechar">×</button><div id="admin-content"></div></dialog>
+  <dialog id="compare-dialog" class="dialog" aria-labelledby="compare-title"><button class="dialog-close" aria-label="Fechar">×</button><div id="compare-content"></div></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/app.js"></script>
 </body>

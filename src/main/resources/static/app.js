@@ -23,6 +23,7 @@ function notify(message, error = false) {
   const feedback = $('dialog[open] .feedback');
   if (feedback) {
     feedback.textContent = message;
+    feedback.classList.toggle('error', error);
     return;
   }
   const toast = $('#toast');
@@ -52,10 +53,41 @@ function save(form, handler) {
     event.preventDefault();
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
+    button.classList.add('loading');
     try { await handler(new FormData(form)); }
     catch (error) { notify(error.message, true); }
-    finally { button.disabled = false; }
+    finally {
+      button.disabled = false;
+      button.classList.remove('loading');
+    }
   });
+}
+
+// Desabilita o botão e mostra um indicador de carregamento enquanto a requisição de IA é processada.
+async function withLoading(button, label, task) {
+  const original = button.textContent;
+  button.disabled = true;
+  button.classList.add('loading');
+  button.setAttribute('aria-busy', 'true');
+  button.textContent = label;
+  try { return await task(); }
+  catch (error) { notify(error.message, true); }
+  finally {
+    button.disabled = false;
+    button.classList.remove('loading');
+    button.removeAttribute('aria-busy');
+    button.textContent = original;
+  }
+}
+
+const sameName = (a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }) === 0;
+
+// Busca sugestões de categorias na IA. Nada é gravado no banco: o administrador escolhe o que usar.
+async function suggestCategories(term, container, onPick) {
+  if (!term.trim()) throw new Error('Informe um título ou termo para gerar sugestões.');
+  const suggestions = await request(`/api/categorias/sugerir?termo=${encodeURIComponent(term.trim())}`);
+  container.innerHTML = suggestions.map((name, index) => `<button type="button" class="tag suggestion" data-suggestion="${index}">${html(name)}</button>`).join('');
+  action(container, 'suggestion', index => onPick(suggestions[index]));
 }
 
 async function remove(path, prompt, refresh) {
@@ -99,6 +131,7 @@ function syncSession() {
   const admin = state.user?.role === 'ADMIN';
   $('nav [data-auth-only]').hidden = !state.user;
   $('nav [data-admin-only]').hidden = !admin;
+  $('#open-compare').hidden = !state.user;
   showPage();
   const account = $('#account-actions');
   if (state.user) {
@@ -302,13 +335,25 @@ function editRecord(key, record) {
   const item = record || {};
   const fields = {
     jogos: () => `<label>Título<input name="titulo" required maxlength="150" value="${html(item.titulo)}"></label>
-      <label>Descrição<textarea name="descricao" required>${html(item.descricao)}</textarea></label>
       <div class="form-row"><label>Preço<input name="preco" type="number" min="0" step="0.01" required value="${html(item.preco)}"></label>
       <label>Lançamento<input name="dataLancamento" type="date" value="${html(item.dataLancamento)}"></label></div>
+      <label>Descrição<textarea name="descricao" required>${html(item.descricao)}</textarea></label>
+      <div class="ai-tools">
+        <button type="button" class="button ghost small" id="ai-description">Gerar descrição com IA</button>
+        ${record ? '' : '<label class="check-option"><input type="checkbox" name="autoDescricao">Gerar automaticamente ao salvar</label>'}
+      </div>
       <label class="check-option"><input type="checkbox" name="ativo" ${item.ativo === false ? '' : 'checked'}>Ativo</label>
-      <fieldset><legend>Categorias</legend><div class="category-options">${categoryOptions(item.categorias)}</div></fieldset>`,
+      <fieldset><legend>Categorias</legend><div class="category-options">${categoryOptions(item.categorias)}</div>
+        <div class="ai-tools"><button type="button" class="button ghost small" id="ai-categories">Sugerir categorias com IA</button></div>
+        <div class="ai-suggestions" id="ai-category-suggestions" aria-live="polite"></div>
+      </fieldset>`,
     categorias: () => `<label>Nome<input name="nome" required maxlength="80" value="${html(item.nome)}"></label>
-      <label>Descrição<textarea name="descricao" maxlength="255">${html(item.descricao)}</textarea></label>`,
+      <label>Descrição<textarea name="descricao" maxlength="255">${html(item.descricao)}</textarea></label>
+      <fieldset><legend>Sugestões com IA</legend>
+        <div class="ai-tools"><input id="ai-term" maxlength="100" placeholder="Ex.: Minecraft" aria-label="Termo ou jogo para sugestão">
+        <button type="button" class="button ghost small" id="ai-categories">Sugerir categorias com IA</button></div>
+        <div class="ai-suggestions" id="ai-category-suggestions" aria-live="polite"></div>
+      </fieldset>`,
     usuarios: () => `<label>Nome<input name="nome" required maxlength="120" value="${html(item.nome)}"></label>
       <label>E-mail<input name="email" type="email" required maxlength="150" value="${html(item.email)}"></label>
       <label>${record ? 'Nova senha' : 'Senha'}<input name="senha" type="password" autocomplete="new-password" required minlength="6" maxlength="255"></label>
@@ -316,21 +361,108 @@ function editRecord(key, record) {
   };
   const modal = dialog('admin', `${record ? 'Editar' : 'Adicionar'} · ${adminTypes[key].label}`,
     `<form class="dialog-form">${fields[key]()}<button type="submit" class="button primary">Salvar</button></form>`);
-  save(modal.querySelector('form'), async data => {
+  const form = modal.querySelector('form');
+  if (key === 'jogos') setupGameAI(form);
+  if (key === 'categorias') setupCategoryAI(form);
+  save(form, async data => {
     const body = Object.fromEntries(data);
+    let query = '';
     if (key === 'jogos') {
       body.preco = Number(body.preco);
       body.dataLancamento ||= null;
       body.ativo = data.has('ativo');
       body.categoriaIds = data.getAll('categoriaIds').map(Number);
+      if (data.has('autoDescricao')) query = '?autoDescricao=true';
+      delete body.autoDescricao;
     }
-    await request(`/api/${key}${record ? `/${record.id}` : ''}`, record ? 'PUT' : 'POST', body);
+    await request(`/api/${key}${record ? `/${record.id}` : ''}${query}`, record ? 'PUT' : 'POST', body);
     modal.close();
     await refreshRecords();
     notify('Registro salvo.');
   });
 }
 
+// Recursos de IA no formulário de jogos: a descrição gerada fica no campo para revisão antes de salvar.
+function setupGameAI(form) {
+  const description = form.elements.descricao;
+  const auto = form.elements.autoDescricao;
+  $('#ai-description').onclick = event => withLoading(event.currentTarget, 'Gerando descrição…', async () => {
+    const title = form.elements.titulo.value.trim();
+    const price = form.elements.preco.value;
+    if (!title || price === '') throw new Error('Informe o título e o preço para gerar a descrição.');
+    const result = await request(`/api/ia/descricao?titulo=${encodeURIComponent(title)}&preco=${encodeURIComponent(price)}`);
+    if (auto?.checked) auto.click();
+    description.value = result.texto;
+    description.focus();
+    notify('Descrição gerada. Revise e edite se necessário antes de salvar.');
+  });
+  if (auto) {
+    auto.addEventListener('change', () => {
+      description.disabled = auto.checked;
+      description.required = !auto.checked;
+      description.placeholder = auto.checked ? 'A descrição será gerada pela IA ao salvar.' : '';
+    });
+  }
+  $('#ai-categories').onclick = event => withLoading(event.currentTarget, 'Sugerindo…', async () => {
+    await suggestCategories(form.elements.titulo.value, $('#ai-category-suggestions'), name => {
+      const category = state.categories.find(item => sameName(item.nome, name));
+      if (!category) {
+        notify(`"${name}" ainda não está cadastrada. Cadastre a categoria antes de usá-la.`);
+        return;
+      }
+      form.querySelector(`input[name="categoriaIds"][value="${category.id}"]`).checked = true;
+      notify(`Categoria "${category.nome}" marcada.`);
+    });
+    notify('Sugestões geradas. Clique em uma sugestão para marcar a categoria correspondente.');
+  });
+}
+
+// Sugestões de nome no formulário de categorias. Clicar em uma sugestão apenas preenche o campo.
+function setupCategoryAI(form) {
+  const term = $('#ai-term');
+  term.value = form.elements.nome.value;
+  term.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    $('#ai-categories').click();
+  });
+  $('#ai-categories').onclick = event => withLoading(event.currentTarget, 'Sugerindo…', async () => {
+    await suggestCategories(term.value, $('#ai-category-suggestions'), name => {
+      form.elements.nome.value = name;
+      form.elements.nome.focus();
+    });
+    notify('Sugestões geradas. Clique em uma sugestão para usá-la como nome.');
+  });
+}
+
+function openCompare() {
+  if (state.games.length < 2) {
+    notify('Cadastre pelo menos dois jogos para comparar.', true);
+    return;
+  }
+  const options = selected => state.games.map((game, index) => `<option value="${game.id}" ${index === selected ? 'selected' : ''}>${html(game.titulo)}</option>`).join('');
+  const modal = dialog('compare', 'Comparar jogos com IA', `<form class="dialog-form">
+    <div class="form-row"><label>Primeiro jogo<select name="jogoA" required>${options(0)}</select></label>
+    <label>Segundo jogo<select name="jogoB" required>${options(1)}</select></label></div>
+    <button type="submit" class="button primary">Comparar com IA</button>
+  </form><div id="compare-result" class="ai-result" aria-live="polite"></div>`);
+  save(modal.querySelector('form'), async data => {
+    const title = id => state.games.find(game => game.id === Number(id)).titulo;
+    if (data.get('jogoA') === data.get('jogoB')) throw new Error('Selecione dois jogos diferentes.');
+    const result = $('#compare-result');
+    result.innerHTML = '<p>Gerando comparação…</p>';
+    notify('');
+    try {
+      const comparison = await request(`/api/ia/comparar?jogoA=${encodeURIComponent(title(data.get('jogoA')))}&jogoB=${encodeURIComponent(title(data.get('jogoB')))}`);
+      result.innerHTML = comparison.texto.split(/\n\s*\n/).map(paragraph => `<p>${html(paragraph)}</p>`).join('');
+    } catch (error) {
+      result.replaceChildren();
+      throw error;
+    }
+  });
+}
+
+$('#open-compare').onclick = openCompare;
 $('#search-games').addEventListener('input', renderGames);
 $('#refresh-library').onclick = loadLibrary;
 document.querySelectorAll('.dialog-close').forEach(button => { button.onclick = () => button.closest('dialog').close(); });

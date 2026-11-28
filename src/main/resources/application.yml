@@ -20,3 +20,17 @@ security:
     # Em produção, informe JWT_SECRET com uma chave longa e aleatória.
     secret: ${JWT_SECRET:altere-esta-chave-local-com-pelo-menos-32-caracteres}
     expiration-hours: ${JWT_EXPIRATION_HOURS:24}
+
+playnest:
+  ia:
+    openai:
+      # Nunca escreva a chave aqui. Informe a variável de ambiente OPENAI_API_KEY.
+      # Sem a chave, a aplicação inicia normalmente e os recursos de IA respondem com HTTP 503.
+      api-key: ${OPENAI_API_KEY:}
+      model: ${OPENAI_MODEL:gpt-4o-mini}
+      temperature: 0.2
+      timeout-seconds: 30
+      max-retries: 1
+  dev:
+    # Perfil dev: gera com IA a descrição de um jogo de demonstração (padrão: descrições estáticas).
+    descricao-ia: ${PLAYNEST_DEV_DESCRICAO_IA:false}
